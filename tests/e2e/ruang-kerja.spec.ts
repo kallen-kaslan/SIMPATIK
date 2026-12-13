@@ -1,0 +1,156 @@
+import { test, expect } from "@playwright/test";
+import { masuk } from "./masuk";
+import { pilihMasterAcuan } from "./master-acuan";
+import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import * as XLSX from "xlsx";
+test("fase 4–5: pencocokan, peta, konfirmasi, ekspor dan riwayat", async ({
+  page,
+  request,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await masuk(page);
+  await masuk(request);
+  const fixtureRows = readFileSync("public/contoh/Master_Trafo_Jabar.csv", "utf8").trim().split("\n").slice(1, 121).map((line) => {
+    const [deskripsi, x, y] = line.split(",");
+    return { deskripsi, x: Number(x), y: Number(y) };
+  });
+  const fixture = await request.post("/api/master", { data: {
+    batchId: randomUUID(), nama: "Master Trafo Jawa Barat", kategori: "TRAFO", file: "Master_Trafo_Jabar.csv", titik: fixtureRows,
+  } });
+  expect(fixture.ok()).toBeTruthy();
+  await page.goto("/ruang-kerja?baru=1");
+  await expect(page.locator(".intro")).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page
+    .getByLabel("Pilih file data")
+    .setInputFiles("public/contoh/Data_Tinjauan_Campuran.csv");
+  await pilihMasterAcuan(page, "Master Trafo Jawa Barat");
+  await expect(
+    page.getByRole("textbox", { name: "Nama sesi", exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("textbox", { name: "Nama sesi", exact: true })
+    .fill("Audit E2E Campuran");
+  await page
+    .getByRole("button", { name: "Mulai pencocokan", exact: true })
+    .click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("grid")).toHaveAttribute("aria-rowcount", "101");
+  await expect(page.locator(".maplibregl-canvas")).toBeVisible();
+  await page.screenshot({
+    path: "test-results/ruang-kerja.png",
+    fullPage: true,
+  });
+  await page.getByRole("button", { name: /Kandidat terdekat/ }).click();
+  await expect(page.locator(".data-row")).toHaveCount(18);
+  await page.locator(".data-row").first().click();
+  await expect(
+    page.getByRole("complementary", { name: "Inspeksi titik" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Pakai koordinat master", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Konfirmasi titik B valid", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Berikutnya", exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Terima deskripsi master", exact: true })
+    .click();
+  await expect(page.locator(".confirmation-saved")).toContainText(
+    "Terima deskripsi master",
+  );
+  await page.screenshot({ path: "test-results/inspeksi.png", fullPage: true });
+  await page.getByRole("button", { name: "Tutup inspeksi" }).click();
+  const id = new URL(page.url()).searchParams.get("sesi");
+  const r = await page.request.get(`/api/konfirmasi?sesiId=${id}&format=xlsx`);
+  expect(r.ok()).toBeTruthy();
+  const wb = XLSX.read(await r.body(), { type: "buffer" });
+  expect(wb.SheetNames).toEqual([
+    "Hasil Pencocokan",
+    "Data Final Siap Pakai",
+    "Ringkasan Audit",
+  ]);
+  const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(
+    wb.Sheets["Hasil Pencocokan"],
+  );
+  expect(rows).toHaveLength(100);
+  const finalRows = XLSX.utils.sheet_to_json<Record<string, unknown>>(
+    wb.Sheets["Data Final Siap Pakai"],
+  );
+  expect(finalRows).toHaveLength(100);
+  expect(Object.keys(finalRows[0])).toEqual([
+    "Deskripsi Final",
+    "Koordinat X Final",
+    "Koordinat Y Final",
+    "Status Pencocokan",
+    "Keputusan",
+    "Sumber Master",
+    "Keterangan",
+  ]);
+  const ringkasan = XLSX.utils.sheet_to_json<Record<string, unknown>>(
+    wb.Sheets["Ringkasan Audit"],
+  );
+  expect(ringkasan.find((r) => r.Kategori === "Nama Sesi")?.Nilai).toBe(
+    "Audit E2E Campuran",
+  );
+  expect(
+    ringkasan.some((r) => String(r.Kategori).startsWith("Akurat")),
+  ).toBeTruthy();
+  expect(rows.some((r) => r["Deskripsi B"] === "TRF-002A")).toBeTruthy();
+  const csv = await page.request.get(`/api/konfirmasi?sesiId=${id}&format=csv`);
+  expect(await csv.text()).toContain("Koordinat B X");
+  const kml = await page.request.get(`/api/konfirmasi?sesiId=${id}&format=kml`);
+  expect(kml.ok()).toBeTruthy();
+  const kmlText = await kml.text();
+  expect(kmlText).toContain("<Placemark>");
+  expect(kmlText).toContain("<coordinates>");
+  const gj = await page.request.get(
+    `/api/konfirmasi?sesiId=${id}&format=geojson`,
+  );
+  expect(gj.ok()).toBeTruthy();
+  const fc = await gj.json();
+  expect(fc.type).toBe("FeatureCollection");
+  expect(fc.features).toHaveLength(100);
+  expect(fc.features[0].geometry.type).toBe("Point");
+  expect(
+    (
+      await page.request.get(`/api/konfirmasi?sesiId=${id}&format=shp`)
+    ).status(),
+  ).toBe(400);
+  await page.goto("/riwayat");
+  await expect(
+    page.getByRole("heading", { name: "Audit E2E Campuran" }).first(),
+  ).toBeVisible();
+  expect(errors).toEqual([]);
+});
+test("data B hanya koordinat dan tampilan seluler", async ({ page }) => {
+  await masuk(page);
+  await page.goto("/ruang-kerja?baru=1");
+  await expect(page.locator(".intro")).toHaveCount(0);
+  await page
+    .getByLabel("Pilih file data")
+    .setInputFiles("public/contoh/Koordinat_Tanpa_Deskripsi.csv");
+  await pilihMasterAcuan(page);
+  await expect(
+    page.getByRole("combobox", { name: "Deskripsi / kode unik" }),
+  ).toHaveValue("");
+  await page
+    .getByRole("button", { name: "Mulai pencocokan", exact: true })
+    .click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("grid")).toHaveAttribute("aria-rowcount", "21");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: "test-results/seluler.png", fullPage: true });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBeTruthy();
+  await page.getByRole("button", { name: "Keluar", exact: true }).click();
+  await expect(page).toHaveURL(/masuk/);
+});

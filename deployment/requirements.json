@@ -1,0 +1,12 @@
+{
+  "platform": "Windows-first",
+  "powershell": "5.1+",
+  "node": "24.x",
+  "database": "PostgreSQL with PostGIS",
+  "defaultMode": "read-only/dry-run",
+  "approval": "-Apply plus -ConfirmApproval",
+  "qaTarget": "127.0.0.1:55432/simpatik_qa",
+  "productionPort5432": "blocked without explicit owner approval",
+  "windows10": "UNVERIFIED",
+  "officeInfrastructure": "UNVERIFIED"
+}

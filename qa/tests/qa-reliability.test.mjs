@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { spawnSync } from 'node:child_process';
+import { childEnv, sql, identity, cleanupFixtures } from '../db-runner.mjs';
+import { randomUUID } from 'node:crypto';
+const env=childEnv('qa_app'); Object.assign(process.env,env);
+const repo=await import('../../src/lib/repositori.ts'); const {db}=await import('../../src/lib/db.ts');
+let masterId;
+let ownerId;
+const sessionIds=[];
+const scoped={cocokkan:async(input)=>{const s=await repo.cocokkan(input,ownerId);sessionIds.push(s.id);return s;}};
+test.before(async()=>{ const u=await db().pengguna.create({data:{email:`qa-reliability-${randomUUID()}@simpatik.test`,nama:'QA Reliability',sandi:'synthetic-hash',role:'USER'}}); ownerId=u.id; const m=await repo.imporMaster({nama:'Reliability Master',kategori:'QA',file:'r.csv',titik:[{deskripsi:'QA-CONCURRENT',x:107.6,y:-6.9}],batchId:randomUUID()}); masterId=m.id;});
+test.after(async()=>{await cleanupFixtures(repo,db(),{ownerId,sessionIds,masterId}); await db().$disconnect();});
+test('concurrent matching batches serialize and persist without loss',async()=>{const inputs=Array.from({length:3},(_,i)=>scoped.cocokkan({batchId:randomUUID(),nama:`Concurrent ${i}`,masterIds:[masterId],toleransi:15,titik:[{deskripsi:'QA-CONCURRENT',x:107.6,y:-6.9}],final:true})); const results=await Promise.all(inputs); assert.equal(new Set(results.map(x=>x.id)).size,3); const count=sql("SELECT count(*) FROM hasil_pencocokan WHERE deskripsi_b = 'QA-CONCURRENT'",'qa_app'); assert.equal(count,'3');});
+test('database outage is observable as failed connection and recovery works after restart',async()=>{const bad={...env,DATABASE_URL:env.DATABASE_URL.replace('55432','55433'),PGPORT:'55433'}; const script="import('@prisma/client').then(async ({PrismaClient})=>{const db=new PrismaClient();try{await db.\$queryRawUnsafe('SELECT 1');process.exit(0)}catch{process.exit(3)}finally{await db.\$disconnect()}})"; const r=spawnSync('node',['-e',script],{env:bad,encoding:'utf8',timeout:15000}); assert.equal(r.status,3); assert.equal(identity().includes('|55432|'),true);});

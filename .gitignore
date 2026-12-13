@@ -1,0 +1,57 @@
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+!.env.development.local.example
+
+# Dependencies and builds
+node_modules/
+.next/
+.turbo/
+
+# Python tooling
+.venv/
+venv/
+
+# Test and QA runtime output
+test-results/
+playwright-report/
+blob-report/
+coverage/
+qa-artifacts/
+qa/results/
+qa/logs/
+
+# Local databases, backups, archives, checksums, and logs
+*.db
+*.sqlite
+*.sqlite3
+*.dump
+*.backup
+*.zip
+*.tar
+*.tgz
+*.sha256
+*.log
+*.tmp
+backups/
+logs/
+.cache/
+.npm/
+npm-debug.log*
+
+# Claude/session memory and editor/OS files
+.remember/
+.claude/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Credentials and keys
+*.pem
+*.key
+*.pfx
+*.p12
+credentials.json
+service-account*.json

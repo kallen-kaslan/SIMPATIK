@@ -1,0 +1,23 @@
+{
+  "master": {
+    "id": "00000000-0000-4000-8000-000000000101",
+    "nama": "QA Master DB",
+    "kategori": "TRAFO",
+    "file": "qa-db-synthetic.csv",
+    "points": [
+      { "id": "a1", "deskripsi": "QA-TIE", "x": 107.6, "y": -6.9 },
+      { "id": "a2", "deskripsi": "QA-TIE", "x": 107.62, "y": -6.9 },
+      { "id": "a3", "deskripsi": "QA-NEAR", "x": 107.6005, "y": -6.9 }
+    ]
+  },
+  "input": [
+    { "deskripsi": "QA-TIE", "x": 107.61, "y": -6.9 },
+    { "deskripsi": "QA-NEAR", "x": 107.6005, "y": -6.9 }
+  ],
+  "expected": {
+    "tie": "business-rule-required",
+    "nearExact": "a3",
+    "radiusMeters": 100,
+    "toleranceMeters": 15
+  }
+}

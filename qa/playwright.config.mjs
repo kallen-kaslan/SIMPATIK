@@ -1,0 +1,46 @@
+import { defineConfig } from "@playwright/test";
+
+export default defineConfig({
+  testDir: "./tests",
+  testMatch: "**/qa-{browser,basemap,webgl,webgl-disabled}.spec.mjs",
+  workers: 1,
+  timeout: 30000,
+  expect: { timeout: 8000 },
+  reporter: [["list"], ["json", { outputFile: "../qa-artifacts/2026-12-07-gate-1a/qa-playwright-results.json" }]],
+  webServer: {
+    command: "node start-qa-server.mjs",
+    url: "http://127.0.0.1:3100/masuk",
+    reuseExistingServer: false,
+    timeout: 120000,
+    env: {
+      QA_SANDBOX: "1",
+      NODE_ENV: "development",
+      PORT: "3100",
+      DATABASE_URL: "",
+      ADMIN_EMAIL: "",
+      ADMIN_PASSWORD_HASH: "",
+      E2E_ADMIN_EMAIL: "",
+      E2E_ADMIN_PASSWORD: "",
+      E2E_ADMIN_PASSWORD_HASH: "",
+      SESSION_SECRET: "qa-only-session-secret-32-characters",
+      NEXT_PUBLIC_MAP_TILE_URL: process.env.NEXT_PUBLIC_MAP_TILE_URL || "",
+      NEXT_PUBLIC_MAP_TILE_ATTRIBUTION: process.env.NEXT_PUBLIC_MAP_TILE_ATTRIBUTION || "",
+      NEXT_PUBLIC_MAP_SATELLITE_TILE_URL: process.env.NEXT_PUBLIC_MAP_SATELLITE_TILE_URL || "",
+      NEXT_PUBLIC_MAP_SATELLITE_TILE_ATTRIBUTION: process.env.NEXT_PUBLIC_MAP_SATELLITE_TILE_ATTRIBUTION || "",
+      NEXT_TELEMETRY_DISABLED: "1",
+    },
+  },
+  use: {
+    baseURL: "http://127.0.0.1:3100",
+    browserName: "chromium",
+    channel: undefined,
+    headless: true,
+    viewport: { width: 1280, height: 800 },
+    launchOptions: {
+      args: ["--disable-background-networking", "--disable-component-update", "--disable-default-apps", "--enable-webgl", "--use-angle=swiftshader"],
+    },
+    trace: "retain-on-failure",
+    screenshot: "only-on-failure",
+    video: "off",
+  },
+});

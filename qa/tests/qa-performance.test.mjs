@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { performance } from 'node:perf_hooks';
+import { childEnv } from '../db-runner.mjs';
+import { buatPencocok } from '../../src/lib/rumus-jarak.ts';
+const env=childEnv('qa_app'); Object.assign(process.env,env);
+const {db}=await import('../../src/lib/db.ts');
+const masters=[{id:'m',nama:'Perf',kategori:'QA',file:'',total:5000,dibuat:''}];
+const points=Array.from({length:5000},(_,i)=>({id:String(i),masterId:'m',deskripsi:`P-${i}`,bersih:`P${i}`,x:107.5+(i%100)*.001,y:-6.9+Math.floor(i/100)*.001}));
+test.after(async()=>{await db().$disconnect();});
+test('bounded matcher baseline stays within measured local run',()=>{const t0=performance.now(); const engine=buatPencocok(points,masters,15); const results=Array.from({length:1000},(_,i)=>engine({deskripsi:`P-${i}`,x:points[i].x,y:points[i].y},String(i),'perf')); const elapsed=performance.now()-t0; assert.equal(results.length,1000); assert.ok(elapsed<5000,`matcher exceeded 5s: ${elapsed}`); console.log(JSON.stringify({dataset:5000,queries:1000,elapsedMs:Number(elapsed.toFixed(2))}));});
+test('database count query responds within conservative bound',async()=>{const t0=performance.now(); const row=await db().$queryRaw`SELECT count(*)::int AS n FROM information_schema.tables`; const elapsed=performance.now()-t0; assert.ok(row[0].n>0); assert.ok(elapsed<5000,`db query exceeded 5s: ${elapsed}`); console.log(JSON.stringify({query:'information_schema.tables',elapsedMs:Number(elapsed.toFixed(2))}));});
